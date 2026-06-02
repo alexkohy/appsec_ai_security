@@ -1,0 +1,351 @@
+{% extends 'base.html' %}
+{% block head %}
+<style>
+    body { overflow: hidden; }
+    .main { padding: 0; }
+    .ws-shell { display: grid; grid-template-columns: 280px 1fr 390px; height: 100vh; background: #eef4fb; }
+    .lib, .review { background: #fff; overflow: auto; padding: 14px; border-right: 1px solid #dbe4f0; }
+    .review { border-left: 1px solid #dbe4f0; border-right: 0; }
+    .lib h2, .review h2 { margin: 4px 0 8px; }
+    .canvas-wrap { position: relative; overflow: hidden; background: #edf4fb; }
+    .toolbar { position: sticky; top: 0; z-index: 40; background: #ffffffed; border-bottom: 1px solid #dbe4f0; padding: 9px; box-shadow: 0 6px 16px #0001; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .tool { border: 1px solid #cbd5e1; background: #fff; border-radius: 8px; padding: 7px 10px; font-weight: 700; cursor: pointer; }
+    .tool.active { background: #2563eb; color: #fff; }
+    .tool.danger { color: #b91c1c; }
+    .tool.secondary { background: #f8fafc; }
+    .canvas-viewport { position: absolute; left: 0; top: 47px; right: 0; bottom: 0; overflow: hidden; cursor: default; }
+    .canvas { position: absolute; left: 0; top: 0; width: 5200px; height: 3300px; background-image: radial-gradient(#cbd5e1 1.2px, transparent 1.2px); background-size: 24px 24px; transform-origin: 0 0; }
+    .edge-layer { position: absolute; left: 0; top: 0; width: 5200px; height: 3300px; pointer-events: none; overflow: visible; }
+    .edge-path { stroke: #1f2937; stroke-width: 3.2; fill: none; pointer-events: stroke; cursor: pointer; }
+    .edge-path.selected { stroke: #ea580c; stroke-width: 4.5; }
+    .edge-shadow { stroke: #94a3b8; stroke-width: 7; fill: none; opacity: .28; pointer-events: none; }
+    .edge-label { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; display: flex; align-items: center; gap: 5px; z-index: 18; }
+    .edge-review-dot { width: 26px; height: 26px; border-radius: 999px; background: #ef4444; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 17px; border: 3px solid #fff; box-shadow: 0 4px 16px #0003; cursor: pointer; }
+    .edge-flow-chip { background: #fff; border: 1px solid #fecaca; color: #b91c1c; border-radius: 999px; padding: 3px 7px; font-size: 11px; font-weight: 800; box-shadow: 0 4px 12px #0001; }
+    .edge-delete { width: 22px; height: 22px; border-radius: 50%; background: #111827; color: #fff; display: none; align-items: center; justify-content: center; font-weight: 900; cursor: pointer; }
+    .edge-label.selected .edge-delete { display: flex; }
+    .node { position: absolute; min-width: 178px; max-width: 220px; border: 2px solid #2563eb; background: #fff; border-radius: 14px; padding: 12px; box-shadow: 0 10px 24px #0f172a1a; cursor: grab; user-select: none; z-index: 10; }
+    .node:hover { box-shadow: 0 12px 30px #0f172a24; }
+    .node.selected { outline: 4px solid #f59e0b; }
+    .node .title { font-weight: 900; font-size: 15px; display: flex; gap: 8px; align-items: center; }
+    .node .meta { font-size: 11px; color: #64748b; margin-top: 4px; }
+    .node .node-delete { position: absolute; right: -8px; top: -8px; background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 900; cursor: pointer; }
+    .handle { width: 13px; height: 13px; border-radius: 50%; background: #2563eb; position: absolute; right: -8px; top: 50%; transform: translateY(-50%); border: 3px solid #fff; box-shadow: 0 2px 8px #0003; }
+    .inhandle { left: -8px; right: auto; background: #14b8a6; }
+    .comp { border: 1px solid #dbe4f0; border-radius: 10px; padding: 9px; margin: 7px 0; cursor: grab; background: #f8fafc; }
+    .comp:hover { border-color: #2563eb; background: #eef6ff; }
+    .comp b { display: block; font-size: 13px; }
+    .cat { font-size: 11px; text-transform: uppercase; color: #2563eb; font-weight: 900; margin-top: 14px; border-top: 1px solid #e2e8f0; padding-top: 10px; }
+    .tiny { font-size: 11px; }
+    .muted { color: #64748b; }
+    .dangerBox, .safeBox, .qBox, .infoBox { border-radius: 12px; padding: 11px; margin: 10px 0; }
+    .dangerBox { background: #fff7f7; border: 1px solid #fecaca; }
+    .safeBox { background: #f0fdf4; border: 1px solid #bbf7d0; }
+    .qBox { background: #f8fafc; border: 1px solid #e2e8f0; }
+    .infoBox { background: #eff6ff; border: 1px solid #bfdbfe; }
+    .recommendBox { background: #f8fafc; border: 1px solid #cbd5e1; border-left: 5px solid #2563eb; border-radius: 12px; padding: 11px; margin: 10px 0; }
+    .recommendBox b { color:#1e3a8a; }
+    .recommendText { font-size: 12px; color:#334155; line-height:1.5; }
+    .evidenceHint { background:#fff7ed; border:1px solid #fed7aa; border-radius:8px; padding:8px; margin-top:8px; font-size:12px; color:#7c2d12; }
+    .review-title { font-weight: 900; font-size: 14px; margin-bottom: 4px; }
+    .check-item { display: grid; grid-template-columns: 26px 1fr; gap: 8px; margin: 8px 0; align-items: start; }
+    .plus { width: 22px; height: 22px; border-radius: 50%; border: 1px solid #94a3b8; background: #fff; font-weight: 900; cursor: pointer; line-height: 19px; text-align: center; }
+    .check-body { font-size: 12px; }
+    .check-main { font-weight: 800; }
+    .check-detail { display: none; color: #475569; margin-top: 5px; background: #fff; border: 1px dashed #cbd5e1; padding: 8px; border-radius: 8px; line-height: 1.4; }
+    .check-item.open .check-detail { display: block; }
+    .check-item.open .plus { background: #2563eb; color: #fff; border-color: #2563eb; }
+
+    .component-card { border: 1px solid #dbe4f0; border-radius: 12px; padding: 10px; margin: 9px 0; background: #fff; }
+    .component-card h4 { margin: 0 0 6px; font-size: 13px; }
+    .component-chip { display: inline-flex; border-radius: 999px; padding: 2px 7px; background: #eef2ff; color: #3730a3; font-size: 10px; font-weight: 900; margin-bottom: 6px; }
+    .component-section { margin-top: 6px; border-top: 1px solid #eef2f7; padding-top: 6px; }
+    .explain-line { font-size: 12px; color: #334155; line-height: 1.45; }
+    .empty-guide { color: #64748b; font-size: 12px; line-height: 1.5; }
+    .side-scroll-note { background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:8px;font-size:11px;color:#7c2d12;margin:8px 0; }
+    .jsonBox { width: 100%; height: 205px; font-family: Consolas, monospace; font-size: 11px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px; }
+    .minimap { position: absolute; right: 16px; bottom: 16px; width: 190px; background: #ffffffde; border: 1px solid #cbd5e1; border-radius: 10px; z-index: 25; padding: 10px; box-shadow: 0 6px 18px #0001; }
+    .mode-help { font-size: 11px; color: #475569; margin-left: 6px; }
+    .pill { display: inline-flex; align-items: center; border-radius: 999px; padding: 3px 8px; background: #e0f2fe; color: #075985; font-size: 11px; font-weight: 800; margin: 2px 3px 2px 0; }
+    .example-select { border: 1px solid #cbd5e1; border-radius: 8px; padding: 7px; font-weight: 700; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="ws-shell">
+    <aside class="lib">
+        <h2>AI Component Library</h2>
+        <p class="tiny muted">Drag components to the canvas. Connect components with arrow mode. Click the red + badge on arrows for AppSec review.</p>
+        <input id="search" placeholder="Search components..." style="width:100%;padding:9px;border:1px solid #cbd5e1;border-radius:8px">
+        <div id="library"></div>
+    </aside>
+
+    <section class="canvas-wrap" id="wrap">
+        <div class="toolbar">
+            <button class="tool active" id="selectBtn">Select / Move</button>
+            <button class="tool" id="connectBtn">Connect Arrows</button>
+            <button class="tool" id="panBtn">Pan</button>
+            <button class="tool" id="curveBtn">Curved Arrows</button>
+            <select class="example-select" id="exampleSelect">
+                <option value="">Load real-world scenario...</option>
+                <option value="basic">Basic AI Assistant</option>
+                <option value="direct">Direct Provider Call</option>
+                <option value="gateway">Gateway-Controlled LLM App</option>
+                <option value="guardrails">Guardrails Before/After Model</option>
+                <option value="rag">Enterprise RAG Chatbot</option>
+                <option value="ragTenant">Multi-Tenant RAG</option>
+                <option value="agent">Agent with Tools</option>
+                <option value="mcp">MCP Client/Server</option>
+                <option value="bedrock">AWS Bedrock Architecture</option>
+                <option value="awsServerless">AWS Serverless AI Assistant</option>
+                <option value="awsRagS3">AWS Bedrock + S3 RAG</option>
+                <option value="awsAgentTools">AWS Agent with Lambda Tools</option>
+                <option value="awsPrivate">AWS Private Enterprise AI Platform</option>
+                <option value="cicd">GitLab CI/CD + Model Gateway</option>
+                <option value="saas">External SaaS AI Integration</option>
+                <option value="enterprise">Full Enterprise AI Platform</option>
+            </select>
+            <button class="tool secondary" onclick="selectAllNodes()">Select All</button>
+            <button class="tool secondary" onclick="alignSelected()">Align Selected</button>
+            <button class="tool danger" onclick="deleteSelected()">Delete Selected</button>
+            <button class="tool secondary" onclick="clearAll()">Clear</button>
+            <button class="tool secondary" onclick="exportJson()">Export</button>
+            <span class="mode-help">Mouse wheel zoom · drag background in Pan mode · Shift-click multi-select</span>
+        </div>
+        <div class="canvas-viewport" id="viewport">
+            <div id="canvas" class="canvas">
+                <svg id="edges" class="edge-layer">
+                    <defs>
+                        <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="4" orient="auto" markerUnits="strokeWidth">
+                            <path d="M0,0 L0,8 L11,4 z" fill="#1f2937"></path>
+                        </marker>
+                    </defs>
+                </svg>
+            </div>
+            <div class="minimap">
+                <b>Workspace</b>
+                <div class="tiny muted">Components: <span id="nodeCount">0</span><br>Connections: <span id="edgeCount">0</span><br>Selected: <span id="selCount">0</span><br>Zoom: <span id="zoomCount">100%</span></div>
+            </div>
+        </div>
+    </section>
+
+    <aside class="review">
+        <h2>AppSec Architecture Review</h2>
+        <div id="reviewPanel" class="infoBox">
+            <b>How to use this panel</b><br>
+            Select a component, click a connection arrow, or click the red <b>+</b> AppSec badge in the middle of a connection. This panel explains what to check, why it matters, mandatory controls, optional hardening, and questions to ask developers.
+        </div>
+        <h3>Architecture Risk Summary</h3>
+        <div id="riskSummary" class="safeBox">No architecture loaded.</div>
+        <h3>Architecture Component Guide</h3>
+        <div id="componentGuide" class="infoBox">
+            Draw or load an architecture. This area will explain each component in the diagram from beginner to advanced level and show the AppSec point of view.
+        </div>
+    </aside>
+</div>
+
+<script>
+const components = [
+['Core AI','👤','User','Human user, employee, customer, or attacker'],['Core AI','💬','Chatbot / AI Assistant','User-facing AI interface'],['Core AI','🧩','AI Product App','Application code, sessions, authorization, orchestration'],['Core AI','🧱','Prompt Builder','Builds user prompt, system prompt, RAG context, and history'],['Core AI','📜','System Prompt','Behavior instructions; never store secrets here'],['Core AI','🚪','Model Gateway','Central provider control, logging, redaction, policy, rate and cost limits'],['Core AI','🧠','LLM / Foundation Model','External or internal foundation model'],['Core AI','🤖','AI Model','Fine-tuned or task-specific model'],
+['Guardrails & Policy','🛡️','Input Guardrail','Pre-model policy, prompt injection, safety, and data checks'],['Guardrails & Policy','🧯','Output Guardrail','Post-model output validation and redaction'],['Guardrails & Policy','🔐','AuthN/AuthZ','Authentication and authorization layer'],['Guardrails & Policy','✅','Human Approval Gate','Approval for high-risk/write actions'],['Guardrails & Policy','⚖️','Policy Engine','Central policy decision and enforcement'],['Guardrails & Policy','🔑','Secrets Manager / Vault','Managed secret storage'],
+['RAG','🔎','RAG Retriever','Retrieves chunks for user question'],['RAG','🧮','Embedding Model','Converts text to embeddings'],['RAG','🗄️','Vector Database','Semantic search and metadata filtering'],['RAG','📚','Document Store','S3, Wiki, SharePoint, tickets, documents'],['RAG','📦','Knowledge Base','Curated enterprise knowledge corpus'],
+['Agents & MCP','🕹️','Agent Orchestrator','Plans and coordinates tool calls'],['Agents & MCP','🧰','Tool Registry','Approved tool catalog'],['Agents & MCP','🔧','API Tool / Function','Callable backend/API function'],['Agents & MCP','🔌','MCP Client','Client that discovers and calls MCP tools'],['Agents & MCP','🌉','MCP Gateway','Policy gateway for MCP calls'],['Agents & MCP','🖥️','MCP Server','Exposes tools, resources, and prompts'],['Agents & MCP','🧠','Agent Memory','Stored memory or chat history'],
+['Cloud & DevOps','☁️','AWS Account','Cloud environment and IAM boundary'],['Cloud & DevOps','🪣','AWS S3','Object/document storage'],['Cloud & DevOps','λ','AWS Lambda','Serverless functions'],['Cloud & DevOps','🌐','API Gateway','API front door'],['Cloud & DevOps','🪨','AWS Bedrock','AWS managed model provider'],['Cloud & DevOps','🦊','GitLab','Source code and CI/CD platform'],['Cloud & DevOps','🚀','CI/CD Pipeline','Build/deploy workflow'],['Cloud & DevOps','📈','Monitoring / SIEM','Detection, alerts, audit trails'],['Cloud & DevOps','🧾','AI Audit Logs','Prompt, response, and tool logs'],['Cloud & DevOps','🏢','Internal API / Database','Enterprise systems and records'],['Cloud & DevOps','🌍','External SaaS','Third-party services']
+];
+
+let nodes = [], edges = [], mode = 'select', scale = 1, pan = {x: 40, y: 40}, drag = null, connectSource = null, selected = new Set(), edgeSelected = null, edgeStyle = 'curve';
+let idSeq = 1, edgeSeq = 1;
+const canvas = document.getElementById('canvas'), svg = document.getElementById('edges'), viewport = document.getElementById('viewport');
+
+function renderLibrary(filter='') {
+    const lib = document.getElementById('library'); lib.innerHTML = '';
+    const cats = {};
+    components.filter(c => c[2].toLowerCase().includes(filter.toLowerCase()) || c[0].toLowerCase().includes(filter.toLowerCase())).forEach(c => (cats[c[0]] ??= []).push(c));
+    Object.entries(cats).forEach(([cat, items]) => {
+        const h = document.createElement('div'); h.className = 'cat'; h.textContent = cat; lib.appendChild(h);
+        items.forEach(([cat, icon, type, desc]) => {
+            const d = document.createElement('div'); d.className = 'comp'; d.draggable = true;
+            d.innerHTML = `<b>${icon} ${type}</b><div class="tiny muted">${desc}</div>`;
+            d.ondragstart = e => { e.dataTransfer.setData('type', type); e.dataTransfer.setData('icon', icon); };
+            lib.appendChild(d);
+        });
+    });
+}
+renderLibrary(); document.getElementById('search').oninput = e => renderLibrary(e.target.value);
+function setMode(m){ mode=m; [selectBtn,connectBtn,panBtn].forEach(b=>b.classList.remove('active')); ({select:selectBtn,connect:connectBtn,pan:panBtn}[m]||selectBtn).classList.add('active'); viewport.style.cursor = m==='pan' ? 'grab' : 'default'; }
+selectBtn.onclick=()=>setMode('select'); connectBtn.onclick=()=>setMode('connect'); panBtn.onclick=()=>setMode('pan');
+curveBtn.onclick=()=>{ edgeStyle=edgeStyle==='curve'?'straight':'curve'; curveBtn.textContent=edgeStyle==='curve'?'Curved Arrows':'Straight Arrows'; draw(); };
+exampleSelect.onchange=e=>{ if(e.target.value) { loadExample(e.target.value); e.target.value=''; }};
+function applyTransform(){ canvas.style.transform = `translate(${pan.x}px, ${pan.y}px) scale(${scale})`; zoomCount.textContent = Math.round(scale*100)+'%'; }
+applyTransform();
+function toCanvas(cx, cy){ const r=viewport.getBoundingClientRect(); return {x:(cx-r.left-pan.x)/scale, y:(cy-r.top-pan.y)/scale}; }
+viewport.ondragover=e=>e.preventDefault();
+viewport.ondrop=e=>{ e.preventDefault(); const p=toCanvas(e.clientX,e.clientY); addNode(e.dataTransfer.getData('type'), e.dataTransfer.getData('icon'), p.x, p.y); };
+viewport.addEventListener('wheel', e=>{ e.preventDefault(); const old=scale; scale=Math.min(1.9,Math.max(.35,scale+(e.deltaY<0?.08:-.08))); const r=viewport.getBoundingClientRect(); const mx=e.clientX-r.left, my=e.clientY-r.top; pan.x=mx-(mx-pan.x)*(scale/old); pan.y=my-(my-pan.y)*(scale/old); applyTransform(); }, {passive:false});
+
+function addNode(type, icon, x, y){ nodes.push({id:'n'+idSeq++, type, icon, x, y, w:190, h:74}); draw(); }
+function center(n){ return {x:n.x+n.w/2, y:n.y+n.h/2}; }
+function edgePoint(n, side){ return side==='out' ? {x:n.x+n.w, y:n.y+n.h/2} : {x:n.x, y:n.y+n.h/2}; }
+function pathFor(a,b,style){ const s=edgePoint(a,'out'), t=edgePoint(b,'in'); if(style==='straight') return `M${s.x},${s.y} L${t.x},${t.y}`; const dx=Math.max(80, Math.abs(t.x-s.x)*0.55); return `M${s.x},${s.y} C${s.x+dx},${s.y} ${t.x-dx},${t.y} ${t.x},${t.y}`; }
+function midFor(a,b){ const s=edgePoint(a,'out'), t=edgePoint(b,'in'); return {x:(s.x+t.x)/2, y:(s.y+t.y)/2}; }
+
+function draw(){
+    [...canvas.querySelectorAll('.node,.edge-label')].forEach(el=>el.remove()); svg.innerHTML = `<defs><marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,8 L11,4 z" fill="#1f2937"></path></marker></defs>`;
+    edges.forEach(e=>drawEdge(e)); nodes.forEach(n=>drawNode(n)); updatePanels();
+}
+function drawNode(n){
+    const d=document.createElement('div'); d.className='node'+(selected.has(n.id)?' selected':''); d.style.left=n.x+'px'; d.style.top=n.y+'px'; d.style.width=n.w+'px'; d.style.minHeight=n.h+'px';
+    d.innerHTML = `<div class="node-delete" title="Delete">×</div><div class="handle inhandle"></div><div class="handle"></div><div class="title"><span>${n.icon}</span><span>${n.type}</span></div><div class="meta">${n.id}</div>`;
+    d.querySelector('.node-delete').onclick = ev => { ev.stopPropagation(); removeNode(n.id); };
+    d.onmousedown = ev => { ev.stopPropagation(); if(mode==='connect'){ handleConnect(n); return; } if(!ev.shiftKey && !selected.has(n.id)){ selected.clear(); selected.add(n.id); edgeSelected=null; } else if(ev.shiftKey){ selected.has(n.id)?selected.delete(n.id):selected.add(n.id); } drag={kind:'node', sx:ev.clientX, sy:ev.clientY, orig:nodes.filter(x=>selected.has(x.id)).map(x=>({id:x.id,x:x.x,y:x.y}))}; showNodeReview(n); draw(); };
+    canvas.appendChild(d);
+}
+function drawEdge(e){
+    const a=nodes.find(n=>n.id===e.from), b=nodes.find(n=>n.id===e.to); if(!a||!b) return;
+    const p=pathFor(a,b,e.style||edgeStyle);
+    const shadow=document.createElementNS('http://www.w3.org/2000/svg','path'); shadow.setAttribute('d',p); shadow.setAttribute('class','edge-shadow'); svg.appendChild(shadow);
+    const path=document.createElementNS('http://www.w3.org/2000/svg','path'); path.setAttribute('d',p); path.setAttribute('class','edge-path'+(edgeSelected===e.id?' selected':'')); path.setAttribute('marker-end','url(#arrow)'); path.onclick=ev=>{ ev.stopPropagation(); edgeSelected=e.id; selected.clear(); showEdgeReview(e); draw(); }; svg.appendChild(path);
+    const m=midFor(a,b); const label=document.createElement('div'); label.className='edge-label'+(edgeSelected===e.id?' selected':''); label.style.left=m.x+'px'; label.style.top=(m.y-18)+'px';
+    const r=checksFor(a,b); label.innerHTML=`<span class="edge-review-dot" title="Open AppSec review">+</span><span class="edge-flow-chip">${r.short}</span><span class="edge-delete" title="Delete connection">×</span>`;
+    label.querySelector('.edge-review-dot').onclick=ev=>{ ev.stopPropagation(); edgeSelected=e.id; selected.clear(); showEdgeReview(e); draw(); };
+    label.querySelector('.edge-delete').onclick=ev=>{ ev.stopPropagation(); edges=edges.filter(x=>x.id!==e.id); edgeSelected=null; draw(); };
+    canvas.appendChild(label);
+}
+function handleConnect(n){ if(!connectSource){ connectSource=n.id; selected.clear(); selected.add(n.id); draw(); } else if(connectSource!==n.id){ edges.push({id:'e'+edgeSeq++, from:connectSource, to:n.id, style:edgeStyle}); connectSource=null; selected.clear(); draw(); } }
+window.onmousemove=e=>{ if(!drag) return; if(drag.kind==='node'){ const dx=(e.clientX-drag.sx)/scale, dy=(e.clientY-drag.sy)/scale; drag.orig.forEach(o=>{ const n=nodes.find(x=>x.id===o.id); n.x=o.x+dx; n.y=o.y+dy; }); draw(); } else if(drag.kind==='pan'){ pan.x=drag.px+e.clientX-drag.sx; pan.y=drag.py+e.clientY-drag.sy; applyTransform(); } };
+window.onmouseup=()=>{ drag=null; };
+viewport.onmousedown=e=>{ if(e.target!==viewport && e.target!==canvas) return; if(mode==='pan' || e.button===1){ drag={kind:'pan', sx:e.clientX, sy:e.clientY, px:pan.x, py:pan.y}; viewport.style.cursor='grabbing'; } else { selected.clear(); edgeSelected=null; draw(); } };
+
+function removeNode(id){ nodes=nodes.filter(n=>n.id!==id); edges=edges.filter(e=>e.from!==id&&e.to!==id); selected.delete(id); draw(); }
+function deleteSelected(){ if(edgeSelected){ edges=edges.filter(e=>e.id!==edgeSelected); edgeSelected=null; } nodes=nodes.filter(n=>!selected.has(n.id)); edges=edges.filter(e=>nodes.some(n=>n.id===e.from)&&nodes.some(n=>n.id===e.to)); selected.clear(); draw(); }
+function selectAllNodes(){ selected=new Set(nodes.map(n=>n.id)); edgeSelected=null; draw(); }
+function alignSelected(){ const arr=nodes.filter(n=>selected.has(n.id)); if(arr.length<2)return; arr.sort((a,b)=>a.x-b.x); const y=arr[0].y; arr.forEach((n,i)=>{n.y=y; n.x=arr[0].x+i*245;}); draw(); }
+function clearAll(){ if(confirm('Clear workspace?')){ nodes=[]; edges=[]; selected.clear(); edgeSelected=null; draw(); } }
+document.addEventListener('keydown',e=>{ if(e.key==='Delete'||e.key==='Backspace') deleteSelected(); if(e.key.toLowerCase()==='c') setMode('connect'); if(e.key.toLowerCase()==='v') setMode('select'); if(e.key.toLowerCase()==='p') setMode('pan'); });
+
+const explanations={
+'auth':'This verifies that the user or service identity is known and that permissions are checked before data or tools are accessed. Never rely on the LLM to decide who is allowed to see data.',
+'redaction':'This checks whether secrets, API keys, tokens, PII, and confidential data are removed before logging or sending to providers. Redaction must happen in backend code, not only in prompt instructions.',
+'allowlist':'This confirms only approved providers, models, tools, and routes can be used. It prevents developers or attackers from bypassing governance controls.',
+'rate':'This limits request volume, token usage, and parallel calls to prevent denial of wallet, abuse, or service exhaustion.',
+'least':'This validates that apps, agents, MCP servers, and tools only have the minimum permissions needed. Especially important for write or production actions.',
+'approval':'This requires human approval before high-risk actions like creating tickets, sending emails, changing data, triggering deployment, or accessing regulated information.',
+'logging':'This checks whether actions are recorded safely for audit and incident response without storing sensitive prompt contents unnecessarily.',
+'validation':'This verifies schemas, parameters, tool arguments, and outputs are validated before use. LLM output and tool output must be treated as untrusted.',
+'ownership':'This identifies system owner, data owner, and operational owner so remediation and approvals are clear.',
+'boundary':'This identifies whether data crosses from user/app boundary to model/vendor/cloud/tool boundary and what controls apply at that boundary.'
+};
+function explainFor(text){ const t=text.toLowerCase(); if(t.includes('auth')||t.includes('permission')||t.includes('authorized')||t.includes('tenant'))return explanations.auth; if(t.includes('redact')||t.includes('secret')||t.includes('pii')||t.includes('sensitive'))return explanations.redaction; if(t.includes('allow')||t.includes('approved')||t.includes('provider'))return explanations.allowlist; if(t.includes('rate')||t.includes('cost')||t.includes('token'))return explanations.rate; if(t.includes('least')||t.includes('iam')||t.includes('identity'))return explanations.least; if(t.includes('approval')||t.includes('human')||t.includes('write')||t.includes('destructive'))return explanations.approval; if(t.includes('log')||t.includes('audit')||t.includes('monitor'))return explanations.logging; if(t.includes('schema')||t.includes('validate')||t.includes('parameter')||t.includes('output'))return explanations.validation; if(t.includes('owner'))return explanations.ownership; return explanations.boundary; }
+function checkList(items){ return items.map(item=>`<div class="check-item"><button class="plus" onclick="this.closest('.check-item').classList.toggle('open')">+</button><div class="check-body"><div class="check-main">${item}</div><div class="check-detail"><b>What this means:</b> ${explainFor(item)}<br><br><b>How to ask developers:</b> “Can you show where this control is enforced in code, configuration, gateway policy, or cloud IAM?”</div></div></div>`).join(''); }
+
+const componentDocs = {
+'User':{cat:'Identity / Entry Point',basic:'The person, employee, customer, service account, or attacker interacting with the AI system.',advanced:'In enterprise reviews, identify user type, role, tenant, authentication state, and whether the user is internal, external, privileged, or anonymous.',appsec:'Confirm authentication, role/tenant mapping, abuse cases, rate limits, and whether user identity is propagated to downstream AI components.'},
+'Chatbot / AI Assistant':{cat:'User Interface',basic:'The front-end experience where users type prompts and receive AI responses.',advanced:'This may be a web app, Slack/Teams bot, service portal, mobile app, or embedded product assistant.',appsec:'Validate input handling, session management, CSRF/auth controls, output encoding, abuse reporting, and whether prompt history is stored safely.'},
+'AI Product App':{cat:'Application Layer',basic:'The backend application that orchestrates prompts, context, user sessions, tools, and model calls.',advanced:'This is where most enterprise AI security controls should live: authz, policy decisions, gateway routing, RAG filtering, logging, and tool authorization.',appsec:'Review business authorization, trust boundaries, data classification, logging, error handling, bypass paths, and whether AI decisions are trusted by downstream systems.'},
+'AuthN/AuthZ':{cat:'Access Control',basic:'Authentication proves identity; authorization decides what the identity can access or do.',advanced:'For AI, authz must apply to RAG documents, tools, MCP resources, agent actions, and model usage, not just the UI route.',appsec:'Mandatory: server-side authorization before retrieval/tool execution, tenant isolation, role mapping, least privilege, and audit of access decisions.'},
+'Prompt Builder':{cat:'Prompt Construction',basic:'Builds the final model input using user prompt, system prompt, chat history, RAG context, and tool outputs.',advanced:'Prompt builders become sensitive because they combine trusted and untrusted data. They can accidentally include secrets or unauthorized context.',appsec:'Check prompt templates, context sources, input validation, redaction, injection controls, and whether users can influence system/developer instructions.'},
+'System Prompt':{cat:'Prompt Governance',basic:'Hidden instructions that guide model behavior.',advanced:'System prompts are not security boundaries. They can leak and should not contain secrets, credentials, endpoints, or authorization logic.',appsec:'Verify no secrets, no privileged business rules, version control, approval process, and prompt extraction testing.'},
+'Model Gateway':{cat:'Central AI Control Plane',basic:'A controlled layer between applications and model providers.',advanced:'A gateway centralizes provider/model allowlists, redaction, audit logging, rate limiting, cost controls, routing, and governance.',appsec:'Ask whether all model traffic is forced through the gateway, whether bypass is possible, where keys are stored, and how logs are protected.'},
+'LLM / Foundation Model':{cat:'Model Provider',basic:'The model that generates natural language or code responses.',advanced:'May be OpenAI, Claude, Gemini, Llama, Bedrock model, internal model, or fine-tuned model. It processes whatever context is sent.',appsec:'Confirm provider approval, data residency, training/data-retention terms, model risk tier, regulated data restrictions, and fallback behavior.'},
+'AI Model':{cat:'Task-Specific Model',basic:'A model trained or fine-tuned for a specific business task.',advanced:'May introduce model governance, training data lineage, evaluation, poisoning, model drift, and explainability concerns.',appsec:'Check training/fine-tuning data, model artifact provenance, evaluation results, access controls, and rollback plan.'},
+'Input Guardrail':{cat:'Pre-Model Control',basic:'Checks the user request before it reaches the model.',advanced:'Can detect secrets, policy violations, jailbreak attempts, prompt injection, or unsafe requests.',appsec:'Guardrails help reduce risk but are not authorization. Validate bypass resistance, failure behavior, logging, and policy ownership.'},
+'Output Guardrail':{cat:'Post-Model Control',basic:'Checks the model response before showing or using it.',advanced:'Can redact sensitive data, block unsafe content, verify citations, or prevent executable output from being rendered.',appsec:'Treat LLM output as untrusted. Check encoding, redaction, unsafe markdown/HTML, downstream execution, and high-risk response review.'},
+'Policy Engine':{cat:'Policy Decision Point',basic:'Central place for security policy decisions.',advanced:'Can enforce model usage policy, data classification rules, tool permissions, and approval requirements.',appsec:'Ask where policies are authored, tested, versioned, audited, and how policy decisions are enforced server-side.'},
+'Secrets Manager / Vault':{cat:'Secret Storage',basic:'Stores API keys, model provider tokens, database passwords, and other secrets.',advanced:'Examples include AWS Secrets Manager, HashiCorp Vault, Azure Key Vault, or GCP Secret Manager.',appsec:'Mandatory: no secrets in code/prompts/logs, least-privilege IAM, rotation, access audit, and incident response for exposed keys.'},
+'RAG Retriever':{cat:'RAG Retrieval',basic:'Searches for relevant enterprise content and sends it as model context.',advanced:'The retriever must be permission-aware. Relevance alone is not enough; authorization must filter chunks before they enter the prompt.',appsec:'Check metadata filters, tenant isolation, document ACL sync, sensitive chunk handling, citation integrity, and retrieval audit logs.'},
+'Embedding Model':{cat:'RAG / Embeddings',basic:'Converts text into numeric vectors for semantic search.',advanced:'Embeddings can reveal similarity patterns and may be sensitive depending on what text is embedded.',appsec:'Check what data is embedded, retention, provider terms, index segregation, sensitive document handling, and embedding leakage risks.'},
+'Vector Database':{cat:'Vector Store',basic:'Stores embeddings and document chunks for similarity search.',advanced:'Vector DB security depends on metadata filtering, tenant isolation, index design, and server-side enforcement.',appsec:'Mandatory: permission-aware retrieval, no client-controlled filters, separate indexes for sensitive data, encryption, audit, and deletion lifecycle.'},
+'Document Store':{cat:'Enterprise Knowledge Source',basic:'Stores source documents used by RAG, such as S3, SharePoint, Confluence, GitLab, tickets, or PDFs.',advanced:'Document ingestion can import stale, poisoned, confidential, or incorrectly permissioned content.',appsec:'Check document classification, ingestion approval, malware/content scanning, ACL sync, retention, and secret/PII scanning before indexing.'},
+'Knowledge Base':{cat:'Curated RAG Corpus',basic:'Approved collection of documents for AI answers.',advanced:'Usually managed by content owners and may have lifecycle, versioning, approval, and compliance requirements.',appsec:'Confirm ownership, approval workflow, sensitivity labels, update cadence, access control, and poisoning resistance.'},
+'Agent Orchestrator':{cat:'Agent Control Plane',basic:'Coordinates planning and tool use for an AI agent.',advanced:'Agents can decide which tools to call and may perform multi-step actions. This increases risk compared to simple chat.',appsec:'Check tool allowlists, approval gates, least privilege, memory isolation, tool output injection, write-action controls, and audit trail.'},
+'Tool Registry':{cat:'Tool Catalog',basic:'List of tools/functions the agent or LLM can call.',advanced:'Registry controls which tools exist, descriptions, schemas, permissions, and risk levels.',appsec:'Mandatory: signed/approved tool definitions, per-tool authorization, schema validation, owner mapping, and high-risk tool classification.'},
+'API Tool / Function':{cat:'Callable Action',basic:'Backend function the AI system can call to read or change data.',advanced:'Examples: create ticket, search repo, send email, query database, trigger deployment, or fetch vulnerabilities.',appsec:'Validate parameters, enforce authz independent of LLM, separate read/write tools, human approval for risky actions, and audit every call.'},
+'MCP Client':{cat:'MCP Consumer',basic:'Client component that connects AI apps to MCP servers.',advanced:'MCP clients discover tools/resources/prompts and pass results into the AI context.',appsec:'Check which servers are trusted, how authentication works, tool approval, output sanitization, and whether the client exposes excessive context.'},
+'MCP Gateway':{cat:'MCP Control Layer',basic:'Policy and control layer for MCP tool/resource access.',advanced:'Centralizes MCP server allowlists, tool permissions, schema validation, logging, and risk scoring.',appsec:'Ask whether all MCP calls go through the gateway, if tools are authorized per user, and if tool output is sanitized before model context.'},
+'MCP Server':{cat:'MCP Provider',basic:'Server exposing tools, resources, and prompts to AI clients.',advanced:'Treat MCP servers like API servers. They may expose business data, tools, documents, and sensitive resources.',appsec:'Mandatory: authentication, authorization, least privilege, safe tool descriptions, input validation, output filtering, and monitoring.'},
+'Agent Memory':{cat:'Memory / State',basic:'Stored chat history, preferences, or long-term agent memory.',advanced:'Memory can leak data across users or be poisoned by attacker-controlled content.',appsec:'Check data classification, retention, deletion, user isolation, poisoning controls, and whether memory is used for authorization decisions.'},
+'AWS Account':{cat:'Cloud Boundary',basic:'AWS environment where AI workloads, data, and services run.',advanced:'May include IAM, VPC, CloudTrail, Bedrock, S3, Lambda, API Gateway, KMS, CloudWatch, and multiple accounts.',appsec:'Review account boundary, IAM least privilege, network path, logging, KMS encryption, service control policies, and cross-account access.'},
+'AWS S3':{cat:'Object Storage',basic:'Stores documents, logs, datasets, model artifacts, or RAG source files.',advanced:'Often used as RAG document source or output storage. Misconfigured buckets can expose sensitive data.',appsec:'Check bucket policy, encryption, public access block, object ownership, lifecycle, access logging, sensitive data scanning, and ingestion controls.'},
+'AWS Lambda':{cat:'Serverless Compute',basic:'Runs backend logic, tools, ingestion processors, or guardrail functions.',advanced:'Lambda may be used by agents/tools to perform actions. It inherits IAM permissions.',appsec:'Review IAM role, environment secrets, input validation, timeout, concurrency, logging, and approval for write actions.'},
+'API Gateway':{cat:'API Front Door',basic:'Exposes APIs for AI products, tools, webhooks, or model gateway endpoints.',advanced:'Controls auth, throttling, request validation, and routing to backend services.',appsec:'Check auth method, WAF/throttling, schema validation, CORS, logging, error handling, and private vs public exposure.'},
+'AWS Bedrock':{cat:'Managed Model Provider',basic:'AWS service for accessing foundation models.',advanced:'Often used with IAM, VPC endpoints, guardrails, knowledge bases, and model invocation logs.',appsec:'Check model access policies, Bedrock guardrails, invocation logging, data retention terms, IAM, VPC endpoints, and approved model list.'},
+'GitLab':{cat:'Source Control',basic:'Stores application code, prompts, pipelines, and IaC.',advanced:'AI apps may store prompt templates, model gateway code, tool definitions, and infrastructure in GitLab.',appsec:'Check protected branches, MR approvals, secret scanning, dependency scanning, prompt governance, IaC review, and pipeline variables.'},
+'CI/CD Pipeline':{cat:'Build and Deploy',basic:'Builds, tests, and deploys AI application changes.',advanced:'Should include AI-specific checks for secrets, prompts, dependencies, containers, IaC, and policy.',appsec:'Require SAST/SCA/secrets/IaC scans, prompt template review, model gateway tests, artifact integrity, and environment segregation.'},
+'Monitoring / SIEM':{cat:'Detection and Response',basic:'Collects logs and alerts from AI applications and infrastructure.',advanced:'AI telemetry should include model calls, guardrail decisions, tool calls, MCP access, and unusual usage.',appsec:'Check log sensitivity, redaction, alerting, retention, incident playbooks, and who can access AI logs.'},
+'AI Audit Logs':{cat:'Audit Evidence',basic:'Records prompts, responses, gateway decisions, tool calls, and security events.',advanced:'AI logs are high-value sensitive data stores. They may contain secrets, PII, internal docs, or model context.',appsec:'Avoid raw prompt/response logs by default. Enforce redaction, restricted access, encryption, retention, and monitoring.'},
+'Internal API / Database':{cat:'Enterprise Data/API',basic:'Business systems the AI app or agent may read from or write to.',advanced:'This is often where real business impact occurs. The AI must not bypass existing authorization.',appsec:'Enforce API-level authz, parameter validation, least privilege service identity, audit logs, approval gates for writes, and data classification.'},
+'External SaaS':{cat:'Third-Party Integration',basic:'External service receiving data or actions from the AI workflow.',advanced:'Could be ticketing, email, CRM, Slack, vendor API, or external model provider.',appsec:'Review vendor approval, data sharing, DPA, auth scopes, webhook security, egress controls, and incident process.'}
+};
+
+function recommendationForComponent(type){
+    if(type.includes('Model Gateway')) return 'Recommended AppSec interpretation: treat the model gateway as the enterprise AI control plane. All model traffic should be forced through it. Ask developers to prove that product apps cannot call OpenAI, Claude, Gemini, Bedrock, or other providers directly. Expected evidence includes gateway routing code, provider allowlist, redaction policy, logging policy, rate limits, and API key storage in a managed secret store.';
+    if(type.includes('Guardrail')) return 'Recommended AppSec interpretation: guardrails are safety controls, not authorization controls. Ask what the guardrail checks before and after model invocation, what happens when it fails, and whether bypass testing was performed. Expected evidence includes guardrail policy, test payloads, block/allow decisions, redaction examples, and owner-approved exception handling.';
+    if(type.includes('RAG') || type.includes('Vector') || type.includes('Document') || type.includes('Knowledge') || type.includes('Embedding')) return 'Recommended AppSec interpretation: RAG security depends on permission-aware retrieval. The most important question is whether unauthorized chunks can enter the model context. Expected evidence includes document ACL sync, metadata filters enforced server-side, tenant isolation, sensitive document scanning, citation/source validation, and ingestion approval workflow.';
+    if(type.includes('Agent') || type.includes('Tool') || type.includes('MCP')) return 'Recommended AppSec interpretation: agent/MCP components must be reviewed like privileged API integrations. The risk is not only what the model says, but what it can do. Expected evidence includes tool allowlists, per-tool authorization, schema validation, least-privilege identity, human approval for write/destructive actions, and audit trail for every tool call.';
+    if(type.includes('Secrets') || type.includes('Vault')) return 'Recommended AppSec interpretation: this component should be the only place where model/API/database secrets live. Ask whether secrets are ever copied into prompts, logs, code, CI variables, or tool descriptions. Expected evidence includes IAM policy, rotation settings, access logs, and secret-scanning results.';
+    if(type.includes('AWS') || type.includes('Lambda') || type.includes('API Gateway') || type.includes('S3') || type.includes('Bedrock')) return 'Recommended AppSec interpretation: review this as a cloud trust boundary. Ask which IAM role is used, which network path is allowed, whether logs are redacted, whether KMS encryption is enabled, and whether the service is public or private. Expected evidence includes IAM policy, resource policy, CloudTrail/CloudWatch logs, VPC endpoint configuration, and encryption settings.';
+    if(type.includes('Audit') || type.includes('Monitoring') || type.includes('SIEM')) return 'Recommended AppSec interpretation: AI telemetry is sensitive. Ask whether prompts, responses, tool results, retrieved chunks, and model decisions are logged safely. Expected evidence includes redaction examples, retention policy, log access groups, alert rules, and incident response owner.';
+    if(type.includes('Auth')) return 'Recommended AppSec interpretation: authorization must be enforced before data retrieval, model context construction, tool invocation, and write actions. Ask developers to show exactly where server-side authorization is checked. Expected evidence includes role mapping, tenant filtering, policy decision logs, and negative authorization tests.';
+    return 'Recommended AppSec interpretation: classify this component by data sensitivity, trust boundary, owner, inputs, outputs, and failure mode. Ask what data enters it, what data leaves it, who can access it, where it is logged, and what happens if it is bypassed or compromised. Expected evidence includes architecture notes, configuration, code path, logging behavior, and access control proof.';
+}
+function recommendationForConnection(a,b,r){
+    const flow = `${a.type} → ${b.type}`;
+    if(a.type.includes('Prompt') && (b.type.includes('Gateway') || b.type.includes('LLM'))) return `Recommended AppSec explanation for ${flow}: this is where user-controlled prompt content begins to influence model behavior. Confirm input validation, prompt injection checks, redaction, approved prompt templates, and whether sensitive data is removed before model invocation. Evidence to request: final prompt construction example, redaction result, gateway policy, and prompt-injection test results.`;
+    if(a.type.includes('Gateway') && (b.type.includes('LLM') || b.type.includes('Bedrock'))) return `Recommended AppSec explanation for ${flow}: this is the controlled provider invocation path. Confirm provider/model allowlist, API key protection, data retention terms, rate limits, and request/response logging controls. Evidence to request: approved provider list, gateway config, secret storage, rate-limit config, and sample redacted logs.`;
+    if(a.type.includes('RAG') || b.type.includes('Vector') || b.type.includes('Document') || b.type.includes('S3')) return `Recommended AppSec explanation for ${flow}: this is a retrieval/data flow. Confirm that authorization is applied before content enters the model context, not after the response is generated. Evidence to request: ACL-to-metadata mapping, server-side filter code, tenant isolation tests, and examples of denied retrieval.`;
+    if(a.type.includes('Agent') || b.type.includes('Tool') || a.type.includes('Tool') || b.type.includes('MCP')) return `Recommended AppSec explanation for ${flow}: this is an action/tool boundary. Confirm the model cannot trigger unauthorized or destructive actions. Evidence to request: tool allowlist, schema validation, per-tool authz, human approval policy, and tool invocation audit logs.`;
+    if(a.type.includes('Guardrail') || b.type.includes('Guardrail')) return `Recommended AppSec explanation for ${flow}: this is a policy enforcement point. Confirm what is blocked, what is allowed, how failures are handled, and whether bypass attempts were tested. Evidence to request: guardrail policy, bypass tests, block logs, and owner-approved exceptions.`;
+    if(a.type.includes('Audit') || b.type.includes('Monitoring') || b.type.includes('SIEM')) return `Recommended AppSec explanation for ${flow}: this is a telemetry flow. Confirm logs do not expose raw secrets, PII, retrieved documents, or sensitive prompts. Evidence to request: redacted log samples, retention policy, access control list, and SIEM alert rules.`;
+    if(a.type.includes('Auth') || b.type.includes('Auth')) return `Recommended AppSec explanation for ${flow}: this is an identity and authorization control point. Confirm the user identity, role, tenant, and permission context are propagated to the downstream component. Evidence to request: auth decision logs, policy rules, negative tests, and tenant isolation proof.`;
+    return `Recommended AppSec explanation for ${flow}: treat this as a trust-boundary/data-flow review. Confirm what data crosses this connection, whether it is authenticated and authorized, whether it is logged, and what control prevents misuse. Evidence to request: API contract, data classification, access control proof, logs, and failure-mode behavior.`;
+}
+
+function docFor(type){ return componentDocs[type] || {cat:'Architecture Component',basic:'A component in the AI architecture.',advanced:'Understand what data enters, what processing occurs, and what leaves this component.',appsec:'Identify owner, trust boundary, authentication, authorization, logging, redaction, and failure behavior.'}; }
+function componentCard(n){ const d=docFor(n.type); const rec=recommendationForComponent(n.type); return `<div class="component-card"><span class="component-chip">${d.cat}</span><h4>${n.icon||'□'} ${n.type}</h4><div class="component-section"><b>Basic explanation</b><div class="explain-line">${d.basic}</div></div><div class="component-section"><b>Advanced / real-world view</b><div class="explain-line">${d.advanced}</div></div><div class="component-section"><b>AppSec point of view</b><div class="explain-line">${d.appsec}</div><div class="evidenceHint"><b>Recommended explanation:</b> ${rec}</div></div></div>`; }
+function updateComponentGuide(){
+    const guide=document.getElementById('componentGuide'); if(!guide) return;
+    if(!nodes.length){ guide.innerHTML='<div class="empty-guide">No components drawn yet. Drag components into the workspace or load a real-world AWS / RAG / MCP / Agent scenario. As components are added, this panel explains each one from beginner to advanced level and shows the AppSec point of view.</div>'; return; }
+    const seen=new Set(); const unique=[]; nodes.forEach(n=>{ if(!seen.has(n.type)){ seen.add(n.type); unique.push(n); }});
+    guide.innerHTML = `<div class="side-scroll-note"><b>Architecture explainer:</b> This is based only on components currently drawn in your workspace. Use it while talking to developers to understand each part and ask better AppSec questions.</div>` + unique.map(componentCard).join('');
+}
+
+const ruleMap=[
+{s:'Prompt Builder',t:'Model Gateway',short:'Prompt governance',mand:['Force all model traffic through the gateway','Redact sensitive data before audit logging','Enforce approved provider and model allowlist','Attach user/team/request attribution and rate limits'],opt:['Version control prompt templates','Sensitivity-label prompts','Approval workflow for prompt template changes'],q:['Can any service bypass the gateway?','Are prompts ever logged raw?','Who approves provider/model changes?']},
+{s:'RAG Retriever',t:'Vector Database',short:'RAG retrieval',mand:['Authorize before chunk retrieval','Enforce metadata filters server-side','Prevent cross-tenant retrieval','Audit retrieved document chunks'],opt:['Apply chunk sensitivity labels','Monitor semantic retrieval anomalies','Use separate indexes for highly sensitive corpora'],q:['Can one user retrieve another team’s chunks?','Are filters controlled by backend or client?','How are document permissions synced?']},
+{s:'MCP Client',t:'MCP Server',short:'MCP access',mand:['Authenticate MCP calls','Authorize per MCP tool and user','Validate tool schemas and arguments','Sanitize MCP tool output before LLM context'],opt:['Risk-score MCP tools','Use signed tool registry','Apply per-tool rate limits'],q:['Who can call each MCP tool?','Are dangerous MCP tools approval-gated?','Can MCP output inject instructions?']},
+{s:'Agent Orchestrator',t:'API Tool / Function',short:'Agent tool call',mand:['Use explicit tool allowlist','Validate tool parameters','Use least-privilege tool identity','Require approval for write/destructive actions','Audit every tool call'],opt:['Add dry-run mode','Support rollback for write tools','Separate read tools from write tools'],q:['Can the agent perform write actions?','What identity does the agent use?','What happens if tool input is malicious?']},
+{s:'AI Product App',t:'Secrets Manager / Vault',short:'Secret retrieval',mand:['Use managed secret store','Do not store secrets in code, prompts, or logs','Enforce least-privilege IAM'],opt:['Automatic rotation','Secret access alerts'],q:['Where are provider/API keys stored?','Who can read or rotate the secrets?']},
+{s:'Model Gateway',t:'LLM / Foundation Model',short:'Provider call',mand:['Use approved provider/model only','Apply rate and cost controls','Confirm data residency and vendor approval','Apply prompt/response logging policy'],opt:['Fallback model policy','Model risk tiering','Provider incident playbook'],q:['Which provider processes the data?','Is customer data allowed for this model?','Can this model be used for regulated data?']},
+{s:'Input Guardrail',t:'Model Gateway',short:'Input control',mand:['Define blocking policy clearly','Log guardrail decisions safely','Do not treat guardrails as authorization'],opt:['Adversarial bypass testing','Policy tuning and metrics'],q:['What happens on guardrail failure?','Can users bypass the guardrail path?']},
+{s:'Output Guardrail',t:'AI Product App',short:'Output control',mand:['Treat model output as untrusted','Encode output before rendering','Block sensitive or unsafe output'],opt:['Citation verification','Human review for high-risk responses'],q:['Can model output execute as HTML/code?','Are citations verified?']}
+];
+function checksFor(a,b){ let r=ruleMap.find(x=>(a.type.includes(x.s)||x.s.includes(a.type))&&(b.type.includes(x.t)||x.t.includes(b.type))); if(!r)r={short:'AppSec',mand:['Identify the data crossing this connection','Confirm authentication and authorization','Validate input and output schema','Confirm logging, redaction, and retention requirements','Define owner and failure mode'],opt:['Rate limiting and abuse detection','Monitoring and anomaly alerts','Document this trust boundary in threat model'],q:['What data flows here?','Who can access it?','Where is it logged?','What happens if this component is compromised?']}; return r; }
+function showEdgeReview(e){ const a=nodes.find(n=>n.id===e.from), b=nodes.find(n=>n.id===e.to), r=checksFor(a,b); const rec=recommendationForConnection(a,b,r); reviewPanel.className=''; reviewPanel.innerHTML=`<h3>Connection Review</h3><div class="infoBox"><div class="review-title">${a.icon} ${a.type} → ${b.icon} ${b.type}</div><p class="muted">Flow type: <b>${r.short}</b>. Click each + to understand the check in simple terms.</p></div><div class="recommendBox"><b>Recommended AppSec explanation</b><div class="recommendText">${rec}</div></div><div class="dangerBox"><b>Mandatory checks</b>${checkList(r.mand)}</div><div class="safeBox"><b>Optional hardening</b>${checkList(r.opt)}</div><div class="qBox"><b>Developer questions</b>${checkList(r.q)}</div>`; }
+function showNodeReview(n){ const d=docFor(n.type); const rec=recommendationForComponent(n.type); reviewPanel.className=''; reviewPanel.innerHTML=`<h3>Component Review</h3><div class="infoBox"><div class="review-title">${n.icon} ${n.type}</div><span class="component-chip">${d.cat}</span><p><b>Basic:</b> ${d.basic}</p><p><b>Advanced:</b> ${d.advanced}</p><p><b>AppSec view:</b> ${d.appsec}</p></div><div class="recommendBox"><b>Recommended AppSec explanation</b><div class="recommendText">${rec}</div></div><div class="dangerBox"><b>Mandatory component checks</b>${checkList(['Classify data entering and leaving this component','Identify component owner and trust boundary','Confirm authentication, authorization, and least privilege','Confirm safe logging, redaction, and retention requirements'])}</div><div class="safeBox"><b>Optional hardening</b>${checkList(['Add monitoring and alerting for unusual behavior','Document this component in threat model and data-flow diagram','Define incident response owner and rollback plan'])}</div><div class="qBox"><b>Questions to ask developers</b>${checkList(['What inputs can reach this component?','Can it access secrets, tools, documents, or user data?','What happens if this component is bypassed or compromised?'])}</div>`; }
+function updateRisk(){ const types=nodes.map(n=>n.type); const has=t=>types.some(x=>x.includes(t)); const texts=[]; if(has('RAG')&&!has('Vector Database'))texts.push('RAG component exists but Vector Database is not shown. Confirm retrieval/storage design.'); if(has('Vector Database')&&!has('AuthN/AuthZ'))texts.push('Vector DB exists without AuthN/AuthZ in diagram. Verify permission-filtered retrieval.'); if(has('Agent')&&!has('Human Approval'))texts.push('Agent exists without Human Approval Gate. Write/destructive actions may need approval.'); if(has('MCP Server')&&!has('MCP Gateway'))texts.push('MCP Server exists without MCP Gateway. Verify MCP auth, authorization, and tool policy.'); if(has('LLM')&&!has('Model Gateway'))texts.push('LLM exists without Model Gateway. Verify provider governance and logging controls.'); if(has('System Prompt')&&has('Secrets Manager / Vault')===false)texts.push('System Prompt exists. Confirm no secrets, credentials, or authorization logic are stored in prompts.'); riskSummary.className=texts.length?'dangerBox':'safeBox'; riskSummary.innerHTML=texts.length?'<b>Review these architecture risks:</b><ul>'+texts.map(x=>`<li>${x}</li>`).join('')+'</ul>':'No major missing-control patterns detected for current diagram.'; }
+function updatePanels(){ nodeCount.textContent=nodes.length; edgeCount.textContent=edges.length; selCount.textContent=selected.size; updateRisk(); updateComponentGuide(); }
+function loadFromJson(){ const raw = prompt('Paste exported architecture JSON here:'); if(!raw) return; try{ const o=JSON.parse(raw); nodes=o.nodes||[]; edges=o.edges||[]; idSeq=Math.max(1,...nodes.map(n=>parseInt(String(n.id).replace('n',''))||0))+1; edgeSeq=Math.max(1,...edges.map(e=>parseInt(String(e.id).replace('e',''))||0))+1; selected.clear(); edgeSelected=null; draw(); }catch(e){ alert('Invalid JSON'); } }
+function exportJson(){ const data=JSON.stringify({nodes,edges},null,2); navigator.clipboard.writeText(data); alert('Architecture JSON copied to clipboard.'); }
+function add(type,x,y){ const c=components.find(v=>v[2]===type); addNode(type,c?c[1]:'□',x,y); }
+function connect(from,to){ const a=nodes.find(n=>n.type===from), b=nodes.find(n=>n.type===to); if(a&&b) edges.push({id:'e'+edgeSeq++, from:a.id, to:b.id, style:edgeStyle}); }
+function loadExample(name){ nodes=[]; edges=[]; idSeq=1; edgeSeq=1; selected.clear(); edgeSelected=null; pan={x:45,y:45}; scale=.92; applyTransform();
+ if(name==='basic'){ add('User',70,130); add('Chatbot / AI Assistant',320,130); add('AI Product App',570,130); add('Prompt Builder',820,130); add('LLM / Foundation Model',1070,130); connect('User','Chatbot / AI Assistant');connect('Chatbot / AI Assistant','AI Product App');connect('AI Product App','Prompt Builder');connect('Prompt Builder','LLM / Foundation Model'); }
+ if(name==='direct'){ loadExample('basic'); }
+ if(name==='gateway'){ add('User',60,140); add('Chatbot / AI Assistant',300,140); add('AI Product App',540,140); add('Prompt Builder',780,140); add('Model Gateway',1020,140); add('LLM / Foundation Model',1260,140); add('AI Audit Logs',1020,285); connect('User','Chatbot / AI Assistant');connect('Chatbot / AI Assistant','AI Product App');connect('AI Product App','Prompt Builder');connect('Prompt Builder','Model Gateway');connect('Model Gateway','LLM / Foundation Model');connect('Model Gateway','AI Audit Logs'); }
+ if(name==='guardrails'){ loadExample('gateway'); add('Input Guardrail',780,10); add('Output Guardrail',1260,10); connect('Input Guardrail','Model Gateway'); connect('LLM / Foundation Model','Output Guardrail'); connect('Output Guardrail','AI Product App'); }
+ if(name==='rag'){ loadExample('gateway'); add('RAG Retriever',780,315); add('Vector Database',1020,315); add('Document Store',1260,315); add('Embedding Model',1020,455); add('AuthN/AuthZ',540,10); connect('AI Product App','RAG Retriever');connect('RAG Retriever','Vector Database');connect('Vector Database','Document Store');connect('Document Store','Embedding Model');connect('AuthN/AuthZ','AI Product App'); }
+ if(name==='ragTenant'){ loadExample('rag'); add('Knowledge Base',1500,315); add('Policy Engine',540,455); connect('Document Store','Knowledge Base'); connect('Policy Engine','RAG Retriever'); }
+ if(name==='agent'){ add('User',70,150);add('AI Product App',320,150);add('Agent Orchestrator',570,150);add('Tool Registry',820,150);add('API Tool / Function',1070,150);add('Human Approval Gate',1070,300);add('Internal API / Database',1320,150);connect('User','AI Product App');connect('AI Product App','Agent Orchestrator');connect('Agent Orchestrator','Tool Registry');connect('Tool Registry','API Tool / Function');connect('API Tool / Function','Internal API / Database');connect('Human Approval Gate','API Tool / Function'); }
+ if(name==='mcp'){ add('AI Product App',160,170);add('MCP Client',410,170);add('MCP Gateway',660,170);add('MCP Server',910,170);add('Tool Registry',1160,170);add('API Tool / Function',1410,170);add('Monitoring / SIEM',910,330);connect('AI Product App','MCP Client');connect('MCP Client','MCP Gateway');connect('MCP Gateway','MCP Server');connect('MCP Server','Tool Registry');connect('Tool Registry','API Tool / Function');connect('MCP Gateway','Monitoring / SIEM'); }
+ if(name==='bedrock'){ loadExample('gateway'); add('AWS Account',1500,140); add('AWS Bedrock',1260,300); add('Secrets Manager / Vault',540,300); add('Monitoring / SIEM',1500,300); connect('Model Gateway','AWS Bedrock'); connect('AWS Bedrock','AWS Account'); connect('AI Product App','Secrets Manager / Vault'); connect('AI Audit Logs','Monitoring / SIEM'); }
+
+ if(name==='awsServerless'){ add('User',60,120); add('Chatbot / AI Assistant',300,120); add('API Gateway',540,120); add('AWS Lambda',780,120); add('Model Gateway',1020,120); add('AWS Bedrock',1260,120); add('AI Audit Logs',1020,280); add('Monitoring / SIEM',1260,280); add('Secrets Manager / Vault',780,280); add('AuthN/AuthZ',540,280); connect('User','Chatbot / AI Assistant');connect('Chatbot / AI Assistant','API Gateway');connect('API Gateway','AWS Lambda');connect('AWS Lambda','Model Gateway');connect('Model Gateway','AWS Bedrock');connect('AWS Lambda','Secrets Manager / Vault');connect('API Gateway','AuthN/AuthZ');connect('Model Gateway','AI Audit Logs');connect('AI Audit Logs','Monitoring / SIEM'); }
+ if(name==='awsRagS3'){ add('User',60,150);add('AI Product App',300,150);add('API Gateway',540,150);add('AWS Lambda',780,150);add('Model Gateway',1020,150);add('AWS Bedrock',1260,150);add('RAG Retriever',780,330);add('Vector Database',1020,330);add('AWS S3',1260,330);add('Embedding Model',1020,480);add('AuthN/AuthZ',540,330);add('Monitoring / SIEM',1260,480);connect('User','AI Product App');connect('AI Product App','API Gateway');connect('API Gateway','AWS Lambda');connect('AWS Lambda','Model Gateway');connect('Model Gateway','AWS Bedrock');connect('AWS Lambda','RAG Retriever');connect('RAG Retriever','Vector Database');connect('Vector Database','AWS S3');connect('AWS S3','Embedding Model');connect('AuthN/AuthZ','RAG Retriever');connect('Model Gateway','Monitoring / SIEM'); }
+ if(name==='awsAgentTools'){ add('User',60,150);add('AI Product App',300,150);add('Agent Orchestrator',540,150);add('Tool Registry',780,150);add('AWS Lambda',1020,150);add('Internal API / Database',1260,150);add('Human Approval Gate',1020,310);add('Secrets Manager / Vault',780,310);add('Monitoring / SIEM',1260,310);connect('User','AI Product App');connect('AI Product App','Agent Orchestrator');connect('Agent Orchestrator','Tool Registry');connect('Tool Registry','AWS Lambda');connect('AWS Lambda','Internal API / Database');connect('Human Approval Gate','AWS Lambda');connect('AWS Lambda','Secrets Manager / Vault');connect('AWS Lambda','Monitoring / SIEM'); }
+ if(name==='awsPrivate'){ add('User',60,150);add('Chatbot / AI Assistant',300,150);add('AI Product App',540,150);add('API Gateway',780,150);add('AuthN/AuthZ',780,10);add('Input Guardrail',1020,10);add('Model Gateway',1020,150);add('AWS Bedrock',1260,150);add('AWS Account',1500,150);add('Output Guardrail',1260,10);add('AI Audit Logs',1020,310);add('Monitoring / SIEM',1260,310);add('Secrets Manager / Vault',780,310);connect('User','Chatbot / AI Assistant');connect('Chatbot / AI Assistant','AI Product App');connect('AI Product App','API Gateway');connect('API Gateway','Model Gateway');connect('AuthN/AuthZ','API Gateway');connect('Input Guardrail','Model Gateway');connect('Model Gateway','AWS Bedrock');connect('AWS Bedrock','AWS Account');connect('AWS Bedrock','Output Guardrail');connect('Output Guardrail','AI Product App');connect('Model Gateway','AI Audit Logs');connect('AI Audit Logs','Monitoring / SIEM');connect('AI Product App','Secrets Manager / Vault'); }
+ if(name==='cicd'){ add('GitLab',80,150);add('CI/CD Pipeline',330,150);add('AI Product App',580,150);add('Prompt Builder',830,150);add('Model Gateway',1080,150);add('LLM / Foundation Model',1330,150);add('Secrets Manager / Vault',580,320);add('Monitoring / SIEM',1080,320);connect('GitLab','CI/CD Pipeline');connect('CI/CD Pipeline','AI Product App');connect('AI Product App','Prompt Builder');connect('Prompt Builder','Model Gateway');connect('Model Gateway','LLM / Foundation Model');connect('AI Product App','Secrets Manager / Vault');connect('Model Gateway','Monitoring / SIEM'); }
+ if(name==='saas'){ add('User',60,150);add('AI Product App',300,150);add('Model Gateway',540,150);add('External SaaS',780,150);add('LLM / Foundation Model',1020,150);add('Output Guardrail',1020,10);add('AI Audit Logs',540,310);add('Monitoring / SIEM',780,310);connect('User','AI Product App');connect('AI Product App','Model Gateway');connect('Model Gateway','External SaaS');connect('External SaaS','LLM / Foundation Model');connect('LLM / Foundation Model','Output Guardrail');connect('Output Guardrail','AI Product App');connect('Model Gateway','AI Audit Logs');connect('AI Audit Logs','Monitoring / SIEM'); }
+ if(name==='enterprise'){ loadExample('ragTenant'); add('Input Guardrail',780,10); add('Output Guardrail',1260,10); add('Agent Orchestrator',570,615); add('Tool Registry',820,615); add('API Tool / Function',1070,615); add('Human Approval Gate',1070,760); add('MCP Client',820,875); add('MCP Gateway',1070,875); add('MCP Server',1320,875); add('AWS Account',1500,455); add('AWS Bedrock',1260,455); add('Monitoring / SIEM',1500,600); add('Secrets Manager / Vault',540,760); connect('Input Guardrail','Model Gateway');connect('LLM / Foundation Model','Output Guardrail');connect('Output Guardrail','AI Product App');connect('AI Product App','Agent Orchestrator');connect('Agent Orchestrator','Tool Registry');connect('Tool Registry','API Tool / Function');connect('Human Approval Gate','API Tool / Function');connect('AI Product App','MCP Client');connect('MCP Client','MCP Gateway');connect('MCP Gateway','MCP Server');connect('Model Gateway','AWS Bedrock');connect('AWS Bedrock','AWS Account');connect('AI Audit Logs','Monitoring / SIEM');connect('AI Product App','Secrets Manager / Vault'); }
+ draw(); }
+loadExample('enterprise');
+</script>
+{% endblock %}

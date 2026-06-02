@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block content %}<h1>Probe Library</h1>{% for cat,probes in probe_categories.items() %}<div class="card"><h2>{{cat}}</h2><ul>{% for p in probes %}<li>{{p}}</li>{% endfor %}</ul></div>{% endfor %}{% endblock %}

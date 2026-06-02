@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block content %}<h1>Assessment Catalog</h1><div class='catalog'>{% for id,a in assessments.items() %}<a class='item' href='/assessment/{{id}}'><b>{{id}} · {{a.title}}</b><p class='muted'>{{a.objective}}</p><span class='pill'>{{a.domain}}</span></a>{% endfor %}</div>{% endblock %}
